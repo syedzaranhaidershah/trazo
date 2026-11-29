@@ -2,6 +2,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:trazo/app_router.dart';
+import 'package:trazo/firebase_options.dart';
 import 'package:trazo/presentation/theme/app_colors.dart';
 import 'package:trazo/presentation/theme/app_theme.dart';
 import 'package:trazo/services/app_lock_provider.dart';
@@ -9,7 +10,9 @@ import 'package:trazo/services/app_lock_provider.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   try {
-    await Firebase.initializeApp();
+    await Firebase.initializeApp(
+      options: DefaultFirebaseOptions.currentPlatform,
+    );
   } catch (_) {
     // Firebase is optional until configured; local PIN & SQLCipher still work.
   }

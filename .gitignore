@@ -49,4 +49,5 @@ app.*.map.json
 
 # Firebase config & CLI cache (keep local, do not push)
 android/app/google-services.json
+lib/firebase_options.dart
 .firebase/

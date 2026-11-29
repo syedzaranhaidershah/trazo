@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 
@@ -223,6 +224,18 @@ class AuthService {
     }
 
     try {
+      if (kIsWeb) {
+        final userCredential =
+            await auth.signInWithPopup(GoogleAuthProvider());
+        final user = userCredential.user;
+        if (user == null) {
+          return const AuthFailure(
+            'Sign-in did not return a user account. Please try again.',
+          );
+        }
+        return AuthSuccess(AuthUser.fromFirebaseUser(user));
+      }
+
       final googleAccount = await _googleSignIn.signIn();
       if (googleAccount == null) {
         return const AuthCancelled();
@@ -266,10 +279,12 @@ class AuthService {
 
   /// Signs out from both Google and Firebase Auth.
   Future<void> signOut() async {
-    try {
-      await _googleSignIn.signOut();
-    } catch (_) {
-      // Ignore if GoogleSignIn was not active.
+    if (!kIsWeb) {
+      try {
+        await _googleSignIn.signOut();
+      } catch (_) {
+        // Ignore if GoogleSignIn was not active.
+      }
     }
     try {
       await _auth?.signOut();
