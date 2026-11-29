@@ -48,6 +48,7 @@ dependencies:
   # UI & Typography
   google_fonts: ^6.2.1
   flutter_svg: ^2.0.17
+  cloud_firestore: ^5.6.12
 
 dev_dependencies:
   flutter_test:

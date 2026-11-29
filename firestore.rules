@@ -1,0 +1,245 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// This security rules file assumes the following strictly user-scoped
+// data structures under `users/{userId}`:
+//
+// Collection: users
+// Document ID: {userId} (must equal Firebase Auth UID)
+// Fields:
+//   - uid: string (required, immutable, must equal userId) - Owner UID
+//   - email: string (optional, valid email, max 254 chars) - User email
+//   - displayName: string (optional, 0..120 chars) - User display name
+//   - currency: string (required, 1..10 chars, e.g. 'PKR', 'USD', 'EUR') - Preferred currency
+//   - createdAt: timestamp (required, immutable) - Profile creation time
+//   - updatedAt: timestamp (required) - Last profile update time
+//
+// Collection: users/{userId}/transactions
+// Document ID: {transactionId}
+// Fields:
+//   - amount: number (required, > 0) - Transaction amount
+//   - date: timestamp | string (required; if string, 1..40 chars) - Transaction date
+//   - merchant: string (required, 1..120 chars) - Merchant or payee name
+//   - categoryId: int (required) - Category identifier
+//   - referenceId: string (optional, 0..120 chars) - External reference ID
+//   - sourceApp: string (optional, 0..60 chars) - Source payment app
+//   - note: string (optional, 0..500 chars) - User note
+//   - fingerprint: string (optional, 0..160 chars) - Deduplication fingerprint
+//   - createdAt: timestamp (required, immutable) - Record creation time
+//
+// Collection: users/{userId}/bills
+// Document ID: {billId}
+// Fields:
+//   - title: string (required, 1..120 chars) - Bill title
+//   - payee: string (required, 1..120 chars) - Bill payee
+//   - amount: number (required, >= 0) - Bill amount
+//   - dueDate: timestamp | string (required; if string, 1..40 chars) - Due date
+//   - recurrence: string (required, in ['none', 'weekly', 'monthly', 'yearly']) - Recurrence schedule
+//   - status: string (required, in ['pending', 'paid', 'overdue']) - Bill status
+//   - linkedTransactionId: string | int (optional; if string, 0..120 chars) - Linked transaction
+//   - reminderEnabled: bool (required) - Whether reminders are enabled
+//
+// Collection: users/{userId}/categories
+// Document ID: {categoryId}
+// Fields:
+//   - name: string (required, 1..60 chars) - Category name
+//   - icon: int (required) - Material icon codePoint
+//   - color: string (required, 4..12 chars) - Hex color string
+//   - isDefault: bool (required) - Whether this is a default category
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Check if the user is authenticated
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Check if the authenticated user owns the resource path
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Verify UID hasn't been tampered with on create
+    function uidUnchanged() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == request.auth.uid;
+    }
+
+    // Ensure uid field is not modified on update
+    function uidNotModified() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == resource.data.uid;
+    }
+
+    // Validate required fields exist
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    // Validate that the document contains only the allowed fields
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    // Validate that immutable fields have not changed on update
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    // Validate required string length
+    function validString(val, minLen, maxLen) {
+      return val is string &&
+        val.size() >= minLen &&
+        val.size() <= maxLen;
+    }
+
+    // Validate optional string (if present, must be string within length bounds)
+    function isValidOptionalString(field, minLen, maxLen) {
+      return !(field in request.resource.data) ||
+        validString(request.resource.data[field], minLen, maxLen);
+    }
+
+    // Validate email format and bounded length
+    function isValidEmail(email) {
+      return email is string &&
+        email.size() <= 254 &&
+        email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    // Validate date field accepting either Firestore timestamp or bounded ISO string
+    function isValidDateField(val) {
+      return (val is timestamp) || validString(val, 1, 40);
+    }
+
+    // ===============================================================
+    // Domain Validators (Used in BOTH create and update)
+    // ===============================================================
+
+    function isValidUser(data, userId) {
+      return hasOnlyAllowedFields([
+          'uid', 'email', 'displayName', 'currency', 'createdAt', 'updatedAt'
+        ]) &&
+        hasRequiredFields(['uid', 'currency', 'createdAt', 'updatedAt']) &&
+        data.uid is string &&
+        data.uid == userId &&
+        (!('email' in data) || isValidEmail(data.email)) &&
+        isValidOptionalString('displayName', 0, 120) &&
+        validString(data.currency, 1, 10) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidTransaction(data) {
+      return hasOnlyAllowedFields([
+          'amount', 'date', 'merchant', 'categoryId',
+          'referenceId', 'sourceApp', 'note', 'fingerprint', 'createdAt'
+        ]) &&
+        hasRequiredFields(['amount', 'date', 'merchant', 'categoryId', 'createdAt']) &&
+        data.amount is number &&
+        data.amount > 0 &&
+        isValidDateField(data.date) &&
+        validString(data.merchant, 1, 120) &&
+        data.categoryId is int &&
+        isValidOptionalString('referenceId', 0, 120) &&
+        isValidOptionalString('sourceApp', 0, 60) &&
+        isValidOptionalString('note', 0, 500) &&
+        isValidOptionalString('fingerprint', 0, 160) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidBill(data) {
+      return hasOnlyAllowedFields([
+          'title', 'payee', 'amount', 'dueDate',
+          'recurrence', 'status', 'linkedTransactionId', 'reminderEnabled'
+        ]) &&
+        hasRequiredFields([
+          'title', 'payee', 'amount', 'dueDate',
+          'recurrence', 'status', 'reminderEnabled'
+        ]) &&
+        validString(data.title, 1, 120) &&
+        validString(data.payee, 1, 120) &&
+        data.amount is number &&
+        data.amount >= 0 &&
+        isValidDateField(data.dueDate) &&
+        data.recurrence is string &&
+        data.recurrence in ['none', 'weekly', 'monthly', 'yearly'] &&
+        data.status is string &&
+        data.status in ['pending', 'paid', 'overdue'] &&
+        (!('linkedTransactionId' in data) ||
+          data.linkedTransactionId is int ||
+          validString(data.linkedTransactionId, 0, 120)) &&
+        data.reminderEnabled is bool;
+    }
+
+    function isValidCategory(data) {
+      return hasOnlyAllowedFields(['name', 'icon', 'color', 'isDefault']) &&
+        hasRequiredFields(['name', 'icon', 'color', 'isDefault']) &&
+        validString(data.name, 1, 60) &&
+        data.icon is int &&
+        validString(data.color, 4, 12) &&
+        data.isDefault is bool;
+    }
+
+    // ===============================================================
+    // Default Deny
+    // ===============================================================
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ===============================================================
+    // User-Scoped Collections
+    // ===============================================================
+
+    match /users/{userId} {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId) &&
+        uidUnchanged() &&
+        isValidUser(request.resource.data, userId);
+      allow update: if isOwner(userId) &&
+        uidNotModified() &&
+        areImmutableFieldsUnchanged(['uid', 'createdAt']) &&
+        isValidUser(request.resource.data, userId);
+      allow delete: if isOwner(userId);
+
+      match /transactions/{transactionId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+          isValidTransaction(request.resource.data);
+        allow update: if isOwner(userId) &&
+          areImmutableFieldsUnchanged(['createdAt']) &&
+          isValidTransaction(request.resource.data);
+        allow delete: if isOwner(userId);
+      }
+
+      match /bills/{billId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+          isValidBill(request.resource.data);
+        allow update: if isOwner(userId) &&
+          isValidBill(request.resource.data);
+        allow delete: if isOwner(userId);
+      }
+
+      match /categories/{categoryId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+          isValidCategory(request.resource.data);
+        allow update: if isOwner(userId) &&
+          isValidCategory(request.resource.data);
+        allow delete: if isOwner(userId);
+      }
+    }
+  }
+}
