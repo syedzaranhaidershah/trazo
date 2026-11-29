@@ -49,9 +49,28 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
     final pinService = ref.read(pinSecurityServiceProvider);
     final bioService = ref.read(biometricAuthServiceProvider);
 
-    final hasPin = await pinService.hasPin();
-    final remainingLockout = await pinService.getRemainingLockout();
-    final bioAvailable = await bioService.isAvailable();
+    var hasPin = false;
+    Duration? remainingLockout;
+    var bioAvailable = false;
+
+    try {
+      hasPin = await pinService.hasPin().timeout(
+            const Duration(seconds: 3),
+            onTimeout: () => false,
+          );
+      if (hasPin) {
+        remainingLockout = await pinService.getRemainingLockout().timeout(
+              const Duration(seconds: 3),
+              onTimeout: () => null,
+            );
+      }
+      bioAvailable = await bioService.isAvailable().timeout(
+            const Duration(seconds: 3),
+            onTimeout: () => false,
+          );
+    } catch (_) {
+      // Fall back to PIN setup/entry if secure storage or biometrics threw.
+    }
 
     if (!mounted) return;
 
@@ -278,12 +297,14 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
     return Scaffold(
       backgroundColor: AppColors.surface,
       body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.xxl,
-            vertical: AppSpacing.xl,
-          ),
-          child: Column(
+        child: SizedBox(
+          width: double.infinity,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.xxl,
+              vertical: AppSpacing.xl,
+            ),
+            child: Column(
             children: [
               const Spacer(),
               const TrazoLogoMark(size: 52),
@@ -326,6 +347,7 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
               const Spacer(),
             ],
           ),
+        ),
         ),
       ),
     );

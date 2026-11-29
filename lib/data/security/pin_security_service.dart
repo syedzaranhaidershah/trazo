@@ -61,8 +61,16 @@ class PinSecurityService {
   final FlutterSecureStorage _storage;
   final DateTime Function() _now;
 
+  Future<String?> _safeRead(String key) async {
+    try {
+      return await _storage.read(key: key);
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Returns the recorded owner Firebase UID, or `null` if none yet.
-  Future<String?> getOwnerUid() => _storage.read(key: _ownerUidKey);
+  Future<String?> getOwnerUid() => _safeRead(_ownerUidKey);
 
   /// Records the owner Firebase UID for this device's encrypted database.
   Future<void> setOwnerUid(String uid) =>
@@ -84,8 +92,8 @@ class PinSecurityService {
 
   /// Returns `true` if a PIN has already been configured.
   Future<bool> hasPin() async {
-    final hash = await _storage.read(key: _hashKey);
-    final salt = await _storage.read(key: _saltKey);
+    final hash = await _safeRead(_hashKey);
+    final salt = await _safeRead(_saltKey);
     return hash != null && hash.isNotEmpty && salt != null && salt.isNotEmpty;
   }
 
@@ -105,7 +113,7 @@ class PinSecurityService {
 
   /// Returns the remaining lockout duration if currently locked out, or `null`.
   Future<Duration?> getRemainingLockout() async {
-    final raw = await _storage.read(key: _lockoutUntilKey);
+    final raw = await _safeRead(_lockoutUntilKey);
     if (raw == null) return null;
     final untilMs = int.tryParse(raw);
     if (untilMs == null) return null;

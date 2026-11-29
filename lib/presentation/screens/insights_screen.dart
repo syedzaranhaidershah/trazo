@@ -1,3 +1,5 @@
+import 'dart:ui';
+
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:trazo/presentation/theme/app_colors.dart';
@@ -30,30 +32,60 @@ class _InsightsScreenState extends State<InsightsScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Period segmented toggle
+            // Period segmented toggle (frosted glass pill)
             Container(
-              padding: const EdgeInsets.all(4),
               decoration: BoxDecoration(
-                color: AppColors.border.withAlpha(110),
-                borderRadius: AppSpacing.radiusPill,
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: _SegmentButton(
-                      label: 'This Month',
-                      selected: _thisMonth,
-                      onTap: () => setState(() => _thisMonth = true),
-                    ),
-                  ),
-                  Expanded(
-                    child: _SegmentButton(
-                      label: 'Last 3 Months',
-                      selected: !_thisMonth,
-                      onTap: () => setState(() => _thisMonth = false),
-                    ),
+                borderRadius: BorderRadius.circular(999),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.08),
+                    blurRadius: 16,
+                    offset: const Offset(0, 6),
                   ),
                 ],
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(999),
+                child: BackdropFilter(
+                  filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+                  child: Container(
+                    padding: const EdgeInsets.all(4),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(999),
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          Colors.white.withValues(alpha: 0.72),
+                          const Color(0xFFDDE3E0).withValues(alpha: 0.58),
+                          Colors.white.withValues(alpha: 0.68),
+                        ],
+                      ),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.85),
+                        width: 1.2,
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: _SegmentButton(
+                            label: 'This Month',
+                            selected: _thisMonth,
+                            onTap: () => setState(() => _thisMonth = true),
+                          ),
+                        ),
+                        Expanded(
+                          child: _SegmentButton(
+                            label: 'Last 3 Months',
+                            selected: !_thisMonth,
+                            onTap: () => setState(() => _thisMonth = false),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               ),
             ),
             const SizedBox(height: AppSpacing.xl),
@@ -276,20 +308,39 @@ class _SegmentButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
+      behavior: HitTestBehavior.opaque,
       onTap: onTap,
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+        duration: const Duration(milliseconds: 200),
+        curve: Curves.easeOutCubic,
+        padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm + 2),
         decoration: BoxDecoration(
-          color: selected ? AppColors.surface : Colors.transparent,
-          borderRadius: AppSpacing.radiusPill,
+          borderRadius: BorderRadius.circular(999),
+          color: selected
+              ? Colors.white.withValues(alpha: 0.92)
+              : Colors.transparent,
+          border: selected
+              ? Border.all(
+                  color: Colors.white,
+                  width: 1,
+                )
+              : null,
+          boxShadow: selected
+              ? [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.06),
+                    blurRadius: 8,
+                    offset: const Offset(0, 2),
+                  ),
+                ]
+              : null,
         ),
         alignment: Alignment.center,
         child: Text(
           label,
           style: TextStyle(
             fontSize: 13,
-            fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+            fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
             color: selected ? AppColors.textPrimary : AppColors.textSecondary,
           ),
         ),
