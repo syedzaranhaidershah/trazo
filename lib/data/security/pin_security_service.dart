@@ -56,9 +56,31 @@ class PinSecurityService {
   static const _hashKey = 'trazo_pin_hash_v1';
   static const _attemptsKey = 'trazo_pin_failed_attempts_v1';
   static const _lockoutUntilKey = 'trazo_pin_lockout_until_v1';
+  static const _ownerUidKey = 'trazo_owner_uid_v1';
 
   final FlutterSecureStorage _storage;
   final DateTime Function() _now;
+
+  /// Returns the recorded owner Firebase UID, or `null` if none yet.
+  Future<String?> getOwnerUid() => _storage.read(key: _ownerUidKey);
+
+  /// Records the owner Firebase UID for this device's encrypted database.
+  Future<void> setOwnerUid(String uid) =>
+      _storage.write(key: _ownerUidKey, value: uid);
+
+  /// Clears only the stored PIN (e.g. for Forgot-PIN recovery).
+  /// The database encryption key is independent and is NOT deleted.
+  Future<void> clearPin() async {
+    await _storage.delete(key: _saltKey);
+    await _storage.delete(key: _hashKey);
+    await _clearLockoutState();
+  }
+
+  /// Clears owner UID and PIN when switching to a different account after erase.
+  Future<void> clearOwnerAndPin() async {
+    await clearPin();
+    await _storage.delete(key: _ownerUidKey);
+  }
 
   /// Returns `true` if a PIN has already been configured.
   Future<bool> hasPin() async {

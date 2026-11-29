@@ -35,7 +35,7 @@ class TrazoApp extends ConsumerStatefulWidget {
 class _TrazoAppState extends ConsumerState<TrazoApp>
     with WidgetsBindingObserver {
   bool _showPrivacyShield = false;
-  bool _lockedFromBackground = false;
+  DateTime? _backgroundedAt;
 
   @override
   void initState() {
@@ -65,17 +65,27 @@ class _TrazoAppState extends ConsumerState<TrazoApp>
         if (!lockState.isBiometricPromptActive) {
           setState(() => _showPrivacyShield = true);
           if (lockState.isUnlocked) {
-            _lockedFromBackground = true;
-            lockCtrl.lock();
+            _backgroundedAt ??= DateTime.now();
+            if (lockState.autoLockMinutes <= 0) {
+              lockCtrl.lock();
+            }
           }
         }
       case AppLifecycleState.resumed:
         if (_showPrivacyShield) {
           setState(() => _showPrivacyShield = false);
         }
-        if (_lockedFromBackground) {
-          _lockedFromBackground = false;
-          ref.read(appRouterProvider).go(AppRoutes.pinLock);
+        final bgAt = _backgroundedAt;
+        _backgroundedAt = null;
+        if (bgAt != null && !lockState.isBiometricPromptActive) {
+          final elapsed = DateTime.now().difference(bgAt);
+          final threshold = Duration(minutes: lockState.autoLockMinutes);
+          if (lockState.autoLockMinutes <= 0 || elapsed >= threshold) {
+            lockCtrl.lock();
+            ref.read(appRouterProvider).go(AppRoutes.pinLock);
+          } else {
+            lockCtrl.recordUserActivity();
+          }
         }
     }
   }

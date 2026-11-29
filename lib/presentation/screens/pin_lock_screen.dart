@@ -232,6 +232,32 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
     }
   }
 
+  Future<void> _handleForgotPin() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Forgot PIN?'),
+        content: const Text(
+          'Re-authenticate with your account to reset your PIN. Your encrypted data will stay safe on this device.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Re-authenticate'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    await ref.read(pinSecurityServiceProvider).clearPin();
+    if (!mounted) return;
+    context.go(AppRoutes.signIn);
+  }
+
   String get _title {
     switch (_mode) {
       case _PinScreenMode.loading:
@@ -282,7 +308,7 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
                   onPinEntered: _onPinEntered,
                 ),
               const SizedBox(height: AppSpacing.lg),
-              if (_mode == _PinScreenMode.enterPin && !isLockedOut)
+              if (_mode == _PinScreenMode.enterPin && !isLockedOut) ...[
                 TextButton.icon(
                   onPressed: () => _tryBiometricUnlock(silentFallback: false),
                   icon: const Icon(Icons.fingerprint),
@@ -292,6 +318,11 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
                         : 'Use Biometrics (Fallback to PIN)',
                   ),
                 ),
+                TextButton(
+                  onPressed: _handleForgotPin,
+                  child: const Text('Forgot PIN?'),
+                ),
+              ],
               const Spacer(),
             ],
           ),

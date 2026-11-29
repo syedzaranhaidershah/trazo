@@ -2,9 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:trazo/app_router.dart';
+import 'package:trazo/data/database/database_service.dart';
+import 'package:trazo/data/security/database_key_store.dart';
 import 'package:trazo/presentation/theme/app_colors.dart';
 import 'package:trazo/presentation/theme/app_spacing.dart';
 import 'package:trazo/presentation/theme/app_text_styles.dart';
+import 'package:trazo/services/app_lock_provider.dart';
 import 'package:trazo/services/auth_providers.dart';
 import 'package:trazo/services/auth_service.dart';
 import 'package:trazo/services/firestore_providers.dart';
@@ -39,6 +42,54 @@ class _GoogleSignInScreenState extends ConsumerState<GoogleSignInScreen> {
   }
 
   Future<void> _onAuthSuccess(AuthUser user) async {
+    final pinService = ref.read(pinSecurityServiceProvider);
+    final existingOwnerUid = await pinService.getOwnerUid();
+    if (existingOwnerUid != null &&
+        existingOwnerUid.isNotEmpty &&
+        existingOwnerUid != user.uid) {
+      if (!mounted) return;
+      final eraseAndContinue = await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Different Account Detected'),
+          content: const Text(
+            'This device already has encrypted Trazo data for another account. Continuing with this account will erase the previous local data and encryption key.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('Cancel'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(true),
+              style: TextButton.styleFrom(foregroundColor: AppColors.error),
+              child: const Text('Erase & Continue'),
+            ),
+          ],
+        ),
+      );
+
+      if (eraseAndContinue != true) {
+        await ref.read(authServiceProvider).signOut();
+        if (!mounted) return;
+        setState(() {
+          _isLoading = false;
+          _statusMessage = 'Sign-in cancelled to preserve existing device data.';
+          _isError = false;
+        });
+        return;
+      }
+
+      await DatabaseService.instance.close();
+      await DatabaseKeyStore().deleteKey();
+      await pinService.clearOwnerAndPin();
+    }
+
+    if (user.uid.isNotEmpty) {
+      await pinService.setOwnerUid(user.uid);
+    }
+
     // Ensure Firestore profile exists (best-effort; never blocks sign-in if offline)
     try {
       await ref.read(firestoreServiceProvider).ensureUserProfile(user);

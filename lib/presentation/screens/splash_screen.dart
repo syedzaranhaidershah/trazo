@@ -1,14 +1,37 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:trazo/app_router.dart';
 import 'package:trazo/presentation/theme/app_colors.dart';
 import 'package:trazo/presentation/theme/app_spacing.dart';
 import 'package:trazo/presentation/theme/app_text_styles.dart';
 import 'package:trazo/presentation/widgets/trazo_button.dart';
+import 'package:trazo/services/auth_providers.dart';
 
 /// 01. Splash / Welcome screen matching the Trazo design mockup.
-class SplashScreen extends StatelessWidget {
+///
+/// If an account is already signed in (persisted Firebase session),
+/// cold start routes directly to the PIN / Biometric screen and never
+/// shows the login screen again.
+class SplashScreen extends ConsumerStatefulWidget {
   const SplashScreen({super.key});
+
+  @override
+  ConsumerState<SplashScreen> createState() => _SplashScreenState();
+}
+
+class _SplashScreenState extends ConsumerState<SplashScreen> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final user = ref.read(authServiceProvider).currentUser;
+      if (user != null) {
+        context.go(AppRoutes.pinLock);
+      }
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
