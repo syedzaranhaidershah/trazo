@@ -22,6 +22,7 @@ class TrazoPinPad extends StatefulWidget {
     required this.onPinEntered,
     super.key,
     this.pinLength = 4,
+    this.enabled = true,
   });
 
   /// Called when the user has entered all [pinLength] digits.
@@ -29,6 +30,9 @@ class TrazoPinPad extends StatefulWidget {
 
   /// Number of PIN digits expected. Defaults to 4.
   final int pinLength;
+
+  /// Whether digit and backspace buttons accept input.
+  final bool enabled;
 
   @override
   State<TrazoPinPad> createState() => _TrazoPinPadState();
@@ -38,6 +42,7 @@ class _TrazoPinPadState extends State<TrazoPinPad> {
   String _entered = '';
 
   void _onDigitPressed(int digit) {
+    if (!widget.enabled) return;
     if (_entered.length >= widget.pinLength) return;
     setState(() => _entered += digit.toString());
     if (_entered.length == widget.pinLength) {
@@ -46,7 +51,7 @@ class _TrazoPinPadState extends State<TrazoPinPad> {
   }
 
   void _onBackspace() {
-    if (_entered.isEmpty) return;
+    if (!widget.enabled || _entered.isEmpty) return;
     setState(() => _entered = _entered.substring(0, _entered.length - 1));
   }
 

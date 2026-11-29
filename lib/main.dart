@@ -2,15 +2,16 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:trazo/app_router.dart';
+import 'package:trazo/presentation/theme/app_colors.dart';
 import 'package:trazo/presentation/theme/app_theme.dart';
+import 'package:trazo/services/app_lock_provider.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   try {
     await Firebase.initializeApp();
   } catch (_) {
-    // Firebase is optional until google-services.json is configured;
-    // local Biometric/PIN and encrypted SQLite remain fully functional.
+    // Firebase is optional until configured; local PIN & SQLCipher still work.
   }
 
   runApp(
@@ -21,20 +22,102 @@ Future<void> main() async {
 }
 
 /// Root widget for the Trazo expense tracker.
-class TrazoApp extends ConsumerWidget {
+class TrazoApp extends ConsumerStatefulWidget {
   const TrazoApp({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final router = ref.watch(appRouterProvider);
+  ConsumerState<TrazoApp> createState() => _TrazoAppState();
+}
 
-    return MaterialApp.router(
-      title: 'Trazo',
-      debugShowCheckedModeBanner: false,
-      theme: AppTheme.lightTheme,
-      darkTheme: AppTheme.darkTheme,
-      themeMode: ThemeMode.system,
-      routerConfig: router,
+class _TrazoAppState extends ConsumerState<TrazoApp>
+    with WidgetsBindingObserver {
+  bool _showPrivacyShield = false;
+  bool _lockedFromBackground = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final lockState = ref.read(appLockProvider);
+    final lockCtrl = ref.read(appLockProvider.notifier);
+
+    switch (state) {
+      case AppLifecycleState.inactive:
+      case AppLifecycleState.hidden:
+        if (!lockState.isBiometricPromptActive) {
+          setState(() => _showPrivacyShield = true);
+        }
+      case AppLifecycleState.paused:
+      case AppLifecycleState.detached:
+        if (!lockState.isBiometricPromptActive) {
+          setState(() => _showPrivacyShield = true);
+          if (lockState.isUnlocked) {
+            _lockedFromBackground = true;
+            lockCtrl.lock();
+          }
+        }
+      case AppLifecycleState.resumed:
+        if (_showPrivacyShield) {
+          setState(() => _showPrivacyShield = false);
+        }
+        if (_lockedFromBackground) {
+          _lockedFromBackground = false;
+          ref.read(appRouterProvider).go(AppRoutes.pinLock);
+        }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final router = ref.watch(appRouterProvider);
+    ref.read(appLockProvider.notifier).onAutoLocked = () {
+      router.go(AppRoutes.pinLock);
+    };
+
+    return Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: (_) =>
+          ref.read(appLockProvider.notifier).recordUserActivity(),
+      onPointerMove: (_) =>
+          ref.read(appLockProvider.notifier).recordUserActivity(),
+      child: MaterialApp.router(
+        title: 'Trazo',
+        debugShowCheckedModeBanner: false,
+        theme: AppTheme.lightTheme,
+        darkTheme: AppTheme.darkTheme,
+        themeMode: ThemeMode.system,
+        routerConfig: router,
+        builder: (context, child) {
+          return Stack(
+            children: [
+              child ?? const SizedBox.shrink(),
+              if (_showPrivacyShield)
+                const Positioned.fill(
+                  child: ColoredBox(
+                    color: AppColors.primaryGreenDark,
+                    child: Center(
+                      child: Icon(
+                        Icons.lock_outline,
+                        size: 56,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          );
+        },
+      ),
     );
   }
 }

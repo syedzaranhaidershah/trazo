@@ -38,7 +38,14 @@ class DatabaseService {
 
   /// Returns the open, authenticated [Database] connection.
   /// Opens and initialises it on the first call.
+  ///
+  /// Throws [StateError] if the app is currently locked.
   Future<Database> get database async {
+    if (!DatabaseKeyStore.isUnlocked) {
+      throw StateError(
+        'Database cannot be accessed while the app is locked.',
+      );
+    }
     _db ??= await _open();
     return _db!;
   }

@@ -2,9 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:trazo/app_router.dart';
+import 'package:trazo/data/database/database_service.dart';
+import 'package:trazo/data/repositories/settings_repository.dart';
+import 'package:trazo/domain/models/app_settings.dart';
 import 'package:trazo/presentation/theme/app_colors.dart';
 import 'package:trazo/presentation/theme/app_spacing.dart';
 import 'package:trazo/presentation/theme/app_text_styles.dart';
+import 'package:trazo/services/app_lock_provider.dart';
 import 'package:trazo/services/auth_providers.dart';
 import 'package:trazo/services/auth_service.dart';
 
@@ -21,6 +25,51 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   String _autoLock = 'After 1 min';
   String _currency = 'PKR';
   bool _isSigningOut = false;
+
+  int _autoLockLabelToMinutes(String label) {
+    switch (label) {
+      case 'Immediately':
+        return 0;
+      case 'After 5 min':
+        return 5;
+      case 'After 1 min':
+      default:
+        return 1;
+    }
+  }
+
+  String _minutesToAutoLockLabel(int minutes) {
+    if (minutes <= 0) return 'Immediately';
+    if (minutes >= 5) return 'After 5 min';
+    return 'After 1 min';
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    final lockState = ref.read(appLockProvider);
+    _biometricLock = lockState.biometricEnabled;
+    _autoLock = _minutesToAutoLockLabel(lockState.autoLockMinutes);
+  }
+
+  Future<void> _persistSettings() async {
+    final minutes = _autoLockLabelToMinutes(_autoLock);
+    ref.read(appLockProvider.notifier).updatePolicy(
+          autoLockMinutes: minutes,
+          biometricEnabled: _biometricLock,
+        );
+    try {
+      await SettingsRepository(DatabaseService.instance).save(
+        AppSettings(
+          autoLockMinutes: minutes,
+          currency: _currency,
+          biometricEnabled: _biometricLock,
+        ),
+      );
+    } catch (_) {
+      // Ignore if DB is not unlocked/available (e.g. widget test).
+    }
+  }
 
   Future<void> _confirmSignOut() async {
     final confirmed = await showDialog<bool>(
@@ -90,7 +139,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             title: const Text('Biometric Lock'),
             value: _biometricLock,
             activeThumbColor: AppColors.primaryGreen,
-            onChanged: (v) => setState(() => _biometricLock = v),
+            onChanged: (v) {
+              setState(() => _biometricLock = v);
+              _persistSettings();
+            },
           ),
           ListTile(
             contentPadding: EdgeInsets.zero,
@@ -105,7 +157,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 'After 5 min',
               ].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
               onChanged: (v) {
-                if (v != null) setState(() => _autoLock = v);
+                if (v != null) {
+                  setState(() => _autoLock = v);
+                  _persistSettings();
+                }
               },
             ),
           ),
@@ -174,7 +229,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             contentPadding: EdgeInsets.zero,
             title: const Text('Lock App Now'),
             trailing: const Icon(Icons.lock_reset),
-            onTap: () => context.go(AppRoutes.pinLock),
+            onTap: () async {
+              await ref.read(appLockProvider.notifier).lock();
+              if (!context.mounted) return;
+              context.go(AppRoutes.pinLock);
+            },
           ),
           ListTile(
             contentPadding: EdgeInsets.zero,
