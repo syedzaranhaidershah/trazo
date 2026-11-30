@@ -78,6 +78,11 @@ class _FakeGoogleSignIn implements GoogleSignIn {
 }
 
 class _FakeUser implements User {
+  _FakeUser({this.verified = true});
+
+  bool verified;
+  bool verificationEmailSent = false;
+
   @override
   String get uid => 'uid-123';
 
@@ -89,6 +94,17 @@ class _FakeUser implements User {
 
   @override
   String? get photoURL => null;
+
+  @override
+  bool get emailVerified => verified;
+
+  @override
+  Future<void> sendEmailVerification([ActionCodeSettings? actionCodeSettings]) async {
+    verificationEmailSent = true;
+  }
+
+  @override
+  Future<void> reload() async {}
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -321,6 +337,47 @@ void main() {
       );
       expect(result, isA<AuthFailure>());
       expect((result as AuthFailure).message, contains('already exists'));
+    });
+
+    test('registerWithEmailAndPassword sends verification email and returns AuthNeedsVerification',
+        () async {
+      final fakeUser = _FakeUser(verified: false);
+      final service = AuthService(
+        firebaseAuth: _FakeFirebaseAuth(userToReturn: fakeUser),
+        isFirebaseInitializedOverride: true,
+      );
+
+      final result = await service.registerWithEmailAndPassword(
+        email: 'zaran@example.com',
+        password: 'password123',
+      );
+      expect(result, isA<AuthNeedsVerification>());
+      expect(fakeUser.verificationEmailSent, isTrue);
+    });
+
+    test('signInWithEmailAndPassword returns AuthNeedsVerification when email not verified',
+        () async {
+      final fakeUser = _FakeUser(verified: false);
+      final service = AuthService(
+        firebaseAuth: _FakeFirebaseAuth(userToReturn: fakeUser),
+        isFirebaseInitializedOverride: true,
+      );
+
+      final result = await service.signInWithEmailAndPassword(
+        email: 'zaran@example.com',
+        password: 'password123',
+      );
+      expect(result, isA<AuthNeedsVerification>());
+    });
+
+    test('checkEmailVerified returns true when user is verified', () async {
+      final fakeUser = _FakeUser(verified: true);
+      final service = AuthService(
+        firebaseAuth: _FakeFirebaseAuth(userToReturn: fakeUser),
+        isFirebaseInitializedOverride: true,
+      );
+
+      expect(await service.checkEmailVerified(), isTrue);
     });
 
     test('sendPasswordResetEmail sends reset email successfully', () async {

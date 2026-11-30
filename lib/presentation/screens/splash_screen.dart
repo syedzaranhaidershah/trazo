@@ -28,7 +28,11 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
       if (!mounted) return;
       final user = ref.read(authServiceProvider).currentUser;
       if (user != null) {
-        context.go(AppRoutes.pinLock);
+        if (!user.emailVerified) {
+          context.go(AppRoutes.verifyEmail, extra: user.email);
+        } else {
+          context.go(AppRoutes.pinLock);
+        }
       }
     });
   }

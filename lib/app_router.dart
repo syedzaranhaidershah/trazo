@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:trazo/presentation/screens/add_bill_screen.dart';
 import 'package:trazo/presentation/screens/bills_list_screen.dart';
 import 'package:trazo/presentation/screens/dashboard_screen.dart';
+import 'package:trazo/presentation/screens/email_verification_screen.dart';
 import 'package:trazo/presentation/screens/google_sign_in_screen.dart';
 import 'package:trazo/presentation/screens/import_screenshot_screen.dart';
 import 'package:trazo/presentation/screens/insights_screen.dart';
@@ -24,6 +25,7 @@ abstract final class AppRoutes {
   static const String splash = '/splash';
   static const String onboarding = '/onboarding';
   static const String signIn = '/sign-in';
+  static const String verifyEmail = '/verify-email';
   static const String pinLock = '/pin-lock';
 
   static const String dashboard = '/home/dashboard';
@@ -67,7 +69,16 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: AppRoutes.signIn,
         name: 'sign-in',
-        builder: (_, _) => const GoogleSignInScreen(),
+        builder: (_, state) => GoogleSignInScreen(
+          initialMessage: state.extra is String ? state.extra as String : null,
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.verifyEmail,
+        name: 'verify-email',
+        builder: (_, state) => EmailVerificationScreen(
+          email: state.extra is String ? state.extra as String : null,
+        ),
       ),
       GoRoute(
         path: AppRoutes.pinLock,

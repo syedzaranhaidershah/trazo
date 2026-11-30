@@ -13,6 +13,7 @@ class AuthUser {
     this.email,
     this.displayName,
     this.photoUrl,
+    this.emailVerified = true,
   });
 
   factory AuthUser.fromFirebaseUser(User user) {
@@ -21,6 +22,7 @@ class AuthUser {
       email: user.email,
       displayName: user.displayName,
       photoUrl: user.photoURL,
+      emailVerified: user.emailVerified,
     );
   }
 
@@ -28,6 +30,7 @@ class AuthUser {
   final String? email;
   final String? displayName;
   final String? photoUrl;
+  final bool emailVerified;
 }
 
 /// Outcome of an authentication attempt.
@@ -38,6 +41,16 @@ sealed class AuthResult {
 class AuthSuccess extends AuthResult {
   const AuthSuccess(this.user);
   final AuthUser user;
+}
+
+class AuthNeedsVerification extends AuthResult {
+  const AuthNeedsVerification(
+    this.user, [
+    this.message =
+        'Verification email sent. Please verify your email, then sign in.',
+  ]);
+  final AuthUser user;
+  final String message;
 }
 
 class AuthCancelled extends AuthResult {
@@ -122,6 +135,12 @@ class AuthService {
           'Sign-in did not return a user account. Please try again.',
         );
       }
+      if (!user.emailVerified) {
+        return AuthNeedsVerification(
+          AuthUser.fromFirebaseUser(user),
+          'Please verify your email address before signing in.',
+        );
+      }
       return AuthSuccess(AuthUser.fromFirebaseUser(user));
     } on SocketException {
       return const AuthFailure(
@@ -171,7 +190,8 @@ class AuthService {
         await user.reload();
       }
       final refreshedUser = _auth?.currentUser ?? user;
-      return AuthSuccess(AuthUser.fromFirebaseUser(refreshedUser));
+      await refreshedUser.sendEmailVerification();
+      return AuthNeedsVerification(AuthUser.fromFirebaseUser(refreshedUser));
     } on SocketException {
       return const AuthFailure(
         'No internet connection. Please check your network and try again.',
@@ -182,6 +202,43 @@ class AuthService {
       return const AuthFailure(
         'Something went wrong while creating your account. Please try again.',
       );
+    }
+  }
+
+  /// Sends a verification email to the currently signed-in user.
+  Future<AuthResult> sendEmailVerification() async {
+    final user = _auth?.currentUser;
+    if (user == null) {
+      return const AuthFailure('No signed-in user found. Please register or sign in.');
+    }
+    try {
+      await user.sendEmailVerification();
+      return AuthNeedsVerification(
+        AuthUser.fromFirebaseUser(user),
+        'Verification email sent to ${user.email ?? 'your email'}.',
+      );
+    } on SocketException {
+      return const AuthFailure(
+        'No internet connection. Please check your network and try again.',
+      );
+    } on FirebaseAuthException catch (e) {
+      return _mapFirebaseAuthException(e);
+    } catch (_) {
+      return const AuthFailure(
+        'Could not send verification email. Please try again.',
+      );
+    }
+  }
+
+  /// Reloads the current Firebase user and returns `true` if `emailVerified`.
+  Future<bool> checkEmailVerified() async {
+    final user = _auth?.currentUser;
+    if (user == null) return false;
+    try {
+      await user.reload();
+      return (_auth?.currentUser ?? user).emailVerified;
+    } catch (_) {
+      return user.emailVerified;
     }
   }
 

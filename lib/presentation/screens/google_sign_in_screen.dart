@@ -15,7 +15,9 @@ import 'package:trazo/services/firestore_providers.dart';
 /// 03. Authentication screen: Email/Password sign-in & registration,
 /// Google Sign-In, and Biometric / PIN unlock option.
 class GoogleSignInScreen extends ConsumerStatefulWidget {
-  const GoogleSignInScreen({super.key});
+  const GoogleSignInScreen({super.key, this.initialMessage});
+
+  final String? initialMessage;
 
   @override
   ConsumerState<GoogleSignInScreen> createState() => _GoogleSignInScreenState();
@@ -32,6 +34,15 @@ class _GoogleSignInScreenState extends ConsumerState<GoogleSignInScreen> {
   bool _isLoading = false;
   String? _statusMessage;
   bool _isError = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.initialMessage != null) {
+      _statusMessage = widget.initialMessage;
+      _isError = false;
+    }
+  }
 
   @override
   void dispose() {
@@ -135,6 +146,9 @@ class _GoogleSignInScreenState extends ConsumerState<GoogleSignInScreen> {
     switch (result) {
       case AuthSuccess(:final user):
         await _onAuthSuccess(user);
+      case AuthNeedsVerification(:final user):
+        setState(() => _isLoading = false);
+        context.go(AppRoutes.verifyEmail, extra: user.email);
       case AuthCancelled(:final message):
         setState(() {
           _isLoading = false;
@@ -171,6 +185,7 @@ class _GoogleSignInScreenState extends ConsumerState<GoogleSignInScreen> {
               'Password reset email sent to ${user.email}. Check your inbox.';
           _isError = false;
         });
+      case AuthNeedsVerification(:final message):
       case AuthCancelled(:final message):
         setState(() {
           _isLoading = false;
@@ -200,6 +215,9 @@ class _GoogleSignInScreenState extends ConsumerState<GoogleSignInScreen> {
     switch (result) {
       case AuthSuccess(:final user):
         await _onAuthSuccess(user);
+      case AuthNeedsVerification(:final user):
+        setState(() => _isLoading = false);
+        context.go(AppRoutes.verifyEmail, extra: user.email);
       case AuthCancelled(:final message):
         setState(() {
           _isLoading = false;
